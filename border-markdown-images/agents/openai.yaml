@@ -1,0 +1,4 @@
+interface:
+  display_name: "Border Markdown Images"
+  short_description: "Add a 1px black stroke, white mat, and shadow to PNG screenshots"
+  default_prompt: "Use $border-markdown-images to frame these PNG screenshots."

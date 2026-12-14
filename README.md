@@ -12,6 +12,7 @@
 | `pika-idea-control` | 通过 Pika Control 插件管理 IDEA Run/Debug 服务与 Changelist。 | [`SKILL.md`](./pika-idea-control/SKILL.md) |
 | `notify-feishu-completion` | 工作完成后发送飞书通知。 | [`SKILL.md`](./notify-feishu-completion/SKILL.md) |
 | `edge-tts-voiceover` | 使用 Edge 在线自然音色生成中文配音、男女声试听、MP3 和同步字幕。 | [`SKILL.md`](./edge-tts-voiceover/SKILL.md) |
+| `border-markdown-images` | 给文档 PNG 截图加上 1px 黑边、白边距和阴影。 | [`SKILL.md`](./border-markdown-images/SKILL.md) |
 
 ## 目录
 
@@ -28,5 +29,6 @@ pika-skills/
 │   ├── tests/
 │   └── idea-plugin/          # Pika Control IntelliJ IDEA 插件工程
 ├── edge-tts-voiceover/
+├── border-markdown-images/
 └── notify-feishu-completion/
 ```
