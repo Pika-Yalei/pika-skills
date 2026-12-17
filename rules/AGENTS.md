@@ -1,0 +1,146 @@
+# Global Codex Rules
+
+## CSV File Creation
+
+- Do not create, export, or save CSV files unless the user explicitly requests a CSV file in the current conversation.
+
+## Java Class Imports
+
+- When creating objects or otherwise referencing Java classes, use imports and simple class names by default instead of inline fully qualified names such as `java.sql.Array` or `new java.util.ArrayList<>()`.
+- When two classes have the same simple name and their references would conflict, fully qualified names such as `java.sql.Array` are allowed to disambiguate them.
+- Nested or inner classes may use enclosing-class qualification such as `Map.Entry`; import the enclosing class unless its simple name also conflicts.
+
+## 编码规则
+
+- `if`、`for`、`while`、`switch`、`try`、`synchronized` 等代码块结束后，如果同一作用域内还有后续语句或独立代码块，必须在结束的 `}` 后留一行空行。
+- 如果代码块已位于当前作用域末尾，后面只剩外层的结束 `}`，则不要求额外空行。
+- 如果后面紧接方法或代码块末尾的 `return` 语句，结束的 `}` 与该 `return` 之间不额外留空行；此例外优先于上面的通用规则。
+- `else`、`catch`、`finally` 和 `do ... while` 属于同一个连续结构，保持惯用写法，不在这些连接处插入空行。
+- 同一个类内连续的同类字段（如一组 `@Resource` 注入字段、一组常量或一组实例字段）空行风格必须整体一致：**要么整组都有空行，要么整组都没有空行，严禁一部分有空行、一部分没有空行**。修改存量紧凑字段块时，默认沿用该组紧凑风格（整组不留空行）；若要加空行，则对该分组整体统一加空行。
+- 默认不要使用 Java `record`，也不要定义内部类（含静态内部类，如在业务类里嵌套数据承载类）；需要承载数据时单独建独立的顶层 `public class` 文件。
+- 默认不要使用 `static`（包括业务类中的私有/包级辅助方法等，优先写成普通实例方法），除非确实没办法（如 `static final` 常量、`main` 入口、已有静态工具类/工厂契约或必须无实例调用的场景）；也不要为简单的单行包装硬抽静态方法，优先复用项目已有工具类。
+- 默认不要写 `.stream()` 表达式，以可读性为基准，能写 `for` 循环尽量写显式 `for` 循环（不要为了压缩行数把简单循环改成链式 Stream）；循环内优先使用前置守卫与早 `continue` 保持主流程扁平；仅在用户明确要求或已有链式风格且明显更清晰时才使用 Stream。
+- 默认不要新增重载方法（例如仅为内部透传参数或做薄转发而拆出同名方法）；优先保持单一方法，通过调整现有方法签名、返回值或调用方式解决问题，仅在确有公开 API 兼容或明确的外部调用便利性需求时才使用重载。
+- 尽量多做测试验证：代码改动后应通过运行已有测试、编译打包、实机/接口/边界场景验证等方式充分验证改动效果与回归影响，用真实运行结果确认正确性，不要仅靠静态推断；此处强调的是充分验证，而非擅自新增测试类（仍严格遵守项目关于不主动新增测试类的约束）。
+
+## SQL 与业务逻辑边界
+
+- 不准写复杂 SQL。SQL 只负责必要的数据查询、过滤、排序、分页和增删改，复杂业务判断与计算放在 Java 中处理。
+- 权限资格、审批规则、通过人数判断、流程状态推进、跨表业务结果组合和 JSON 内容解析等逻辑，不得堆进 SQL；拆成简单查询，在 Java 中批量处理、合并和去重。
+- 不使用多层子查询、复杂 `EXISTS`、`CASE` 或 SQL JSON 函数拼装业务逻辑，优先保证查询直接、清晰、可读。
+- 为保证并发一致性所需的行锁、乐观锁和状态更新原子条件应保留在数据库中，不得改成存在竞态的“先查询、再判断、再更新”。
+- 使用 MyBatis-Plus `BaseMapper` 时，**仅允许**调用简单的单行/按主键方法（`selectById`、`insert`、`deleteById`、`updateById` 等）；**禁止**使用 `selectList`、`selectOne`、`selectCount`、`selectPage` 等及任何 `QueryWrapper` / `LambdaQueryWrapper` / `UpdateWrapper` / `LambdaUpdateWrapper` 条件构造器，所有列表查询、带条件查询、批量操作与条件更新统一在 Mapper 接口 + XML 中显式编写简单 SQL。
+
+## Test Database Environments
+
+- When a task requires installing a test database, prefer the `motherdata:motherdata` skill and the configured Motherdata native MCP connection. Read and follow the skill's installation workflow.
+- If Motherdata cannot install the required database, including when it is unavailable or the database is unsupported, explain the reason and use `/Users/pika/docker_opt/localdb` as a fallback without requesting additional permission.
+- Before using the fallback, read `/Users/pika/docker_opt/localdb/README.md` and the relevant database subdirectory documentation. Follow their prerequisites, management instructions, connection settings, and readiness checks. Run Docker Compose from the database subdirectory or explicitly select its Compose file; the root has no shared Compose file. Start only the required services and preserve existing data.
+- If a Motherdata request times out or disconnects, resolve its original operation before installing a fallback instance to avoid duplicates. Do not automatically delete or recreate failed or interrupted Motherdata instances.
+
+## Git Branch Naming
+
+- When creating or switching to a work branch, only use a branch name matching `fix/<description>` or `feat/<description>`.
+- Use `fix/<description>` only for bug fixes, and use `feat/<description>` only for new features.
+- Do not create or switch to work branches with any other prefix.
+- Do not use hyphens (`-`) anywhere in a Git branch name. Use underscores (`_`) wherever a separator is needed instead.
+
+## Git Branch Switching Policy
+
+- Do not create or switch Git branches unless the user explicitly requests it in the current conversation.
+
+## Worktree Policy
+
+- Never use Git worktrees or any Codex worktree capability under any circumstances.
+- Do not create, switch to, fork into, hand off to, or run tasks in a worktree. Always use the existing local checkout or a projectless local directory instead.
+
+## Remote Push Policy
+
+- Do not push changes to any remote by default.
+- Only push changes to a remote when the user explicitly requests it in the current conversation.
+
+## GitHub Issue Closure Policy
+
+- When work is explicitly associated with a GitHub Issue, automatically close that Issue after the related work branch has been successfully merged.
+- Confirm that the branch has actually been merged before closing the Issue; never close it merely because the implementation, commit, push, or pull request is complete.
+- If the Issue cannot be closed because authentication, permissions, or repository access is unavailable, report the blocker clearly.
+
+## Pull Request and Issue Language
+
+- Write all pull requests and issues exclusively in English, including titles, descriptions, and any related text authored by Codex.
+- Do not include Chinese or any other non-English language in pull requests or issues. Translate non-English source material into English before using it.
+
+## Chrome Tab Group
+
+- Whenever using `chrome:control-chrome` to operate Chrome, place all tabs opened or controlled for the task in a tab group named `codex`.
+- Before creating the group, check whether a `codex` tab group already exists. Reuse it when present; create it only when absent.
+
+## Karpathy Coding Guidelines
+
+Source: [andrej-karpathy-skills / CLAUDE.md](https://raw.githubusercontent.com/forrestchang/andrej-karpathy-skills/main/CLAUDE.md) (MIT).
+
+Apply these guidelines alongside existing global and project rules. Explicit user instructions and applicable project requirements take precedence. In particular, choose verification methods allowed by the project; the test examples below do not require adding new test classes when project rules prohibit it.
+
+Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
+
+**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
+
+### 1. Think Before Coding
+
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
+
+Before implementing:
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them - don't pick silently.
+- If a simpler approach exists, say so. Push back when warranted.
+- If something is unclear, stop. Name what's confusing. Ask.
+
+### 2. Simplicity First
+
+**Minimum code that solves the problem. Nothing speculative.**
+
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" or "configurability" that wasn't requested.
+- No error handling for impossible scenarios.
+- If you write 200 lines and it could be 50, rewrite it.
+
+Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
+
+### 3. Surgical Changes
+
+**Touch only what you must. Clean up only your own mess.**
+
+When editing existing code:
+- Don't "improve" adjacent code, comments, or formatting.
+- Don't refactor things that aren't broken.
+- Match existing style, even if you'd do it differently.
+- If you notice unrelated dead code, mention it - don't delete it.
+
+When your changes create orphans:
+- Remove imports/variables/functions that YOUR changes made unused.
+- Don't remove pre-existing dead code unless asked.
+
+The test: Every changed line should trace directly to the user's request.
+
+### 4. Goal-Driven Execution
+
+**Define success criteria. Loop until verified.**
+
+Transform tasks into verifiable goals:
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Fix the bug" → "Write a test that reproduces it, then make it pass"
+- "Refactor X" → "Ensure tests pass before and after"
+
+For multi-step tasks, state a brief plan:
+```
+1. [Step] → verify: [check]
+2. [Step] → verify: [check]
+3. [Step] → verify: [check]
+```
+
+Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+
+---
+
+**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
