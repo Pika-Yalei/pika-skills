@@ -1,6 +1,6 @@
 ---
 name: notify-feishu-completion
-description: Send required Feishu completion notifications for Codex work. Use after every completed chat turn when project rules require notification, and after completing and pushing or otherwise finishing any code, asset, UI, documentation, or project change when required. Use the Feishu application bot with FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_RECEIVE_ID_TYPE, and FEISHU_RECEIVE_ID. Use when AGENTS.md or user instructions mention Feishu completion messages, completion notifications, every-chat completion notices, or the exact format "【项目名】【chat 名称】【会话名】变更已完成，【完成时间】"; do not use Slack for this notification.
+description: Send required Feishu completion notifications for Codex work, prefixed with the current machine as "【Mac Mini】" or "【Mac Book Pro】". Use after every completed chat turn when project rules require notification, and after completing and pushing or otherwise finishing any code, asset, UI, documentation, or project change when required. Use the Feishu application bot with FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_RECEIVE_ID_TYPE, and FEISHU_RECEIVE_ID. Use when AGENTS.md or user instructions mention Feishu completion messages, completion notifications, every-chat completion notices, or the format "【机器】【项目名】【chat 名称】【会话名】变更已完成，【完成时间】"; do not use Slack for this notification.
 ---
 
 # Notify Feishu Completion
@@ -13,6 +13,7 @@ Send the required Feishu application-bot completion message after a chat turn or
 
 1. Confirm whether the active project rules require notification after every completed chat turn. If they do, send even for question-only turns. Otherwise, send only after completing and pushing, or otherwise finishing, a code, asset, UI, documentation, or project change.
 2. Determine the message fields:
+   - Machine: detect the current macOS computer name and normalize Mac mini/MacBook Pro to `Mac Mini`/`Mac Book Pro`; pass `--machine` when an explicit display name is required.
    - Project: current repository or workspace name. If it is `codex`, render it as `Codex`.
    - Chat: current chat/thread title. If unavailable, use the visible workspace/chat directory name.
    - Session: current task or conversation name. If unavailable, use a concise name derived from the user's task.
@@ -27,6 +28,7 @@ Use:
 
 ```bash
 python3 /Users/pika/.codex/skills/notify-feishu-completion/scripts/send_feishu_completion.py \
+  --machine "Mac Book Pro" \
   --project "ProjectName" \
   --chat "ChatName" \
   --session "SessionName"
@@ -45,7 +47,7 @@ python3 /Users/pika/.codex/skills/notify-feishu-completion/scripts/send_feishu_c
 The script sends this exact message shape:
 
 ```text
-【项目名】【chat 名称】【会话名】变更已完成，【完成时间】
+【Mac Book Pro】【项目名】【chat 名称】【会话名】变更已完成，【完成时间】
 ```
 
 The script reads these environment variables when not in dry-run mode:
@@ -56,6 +58,8 @@ FEISHU_APP_SECRET
 FEISHU_RECEIVE_ID_TYPE
 FEISHU_RECEIVE_ID
 ```
+
+Optionally set `FEISHU_MACHINE_NAME` to override automatic machine-name detection.
 
 ## Notes
 

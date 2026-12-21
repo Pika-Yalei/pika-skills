@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import os
 import pathlib
+import platform
 import subprocess
 import sys
 import urllib.error
@@ -35,6 +36,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--project", help="Project/repository/workspace name.")
     parser.add_argument("--chat", help="Current chat/thread name.")
     parser.add_argument("--session", help="Current task/conversation name.")
+    parser.add_argument("--machine", help="Machine name shown in the notification.")
     parser.add_argument("--time", help="Completion time string. Defaults to local now.")
     parser.add_argument("--cwd", default=os.getcwd(), help="Directory for project inference.")
     parser.add_argument("--dry-run", action="store_true", help="Print payload without sending.")
@@ -73,8 +75,43 @@ def local_time() -> str:
     return dt.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
 
 
-def completion_message(project: str, chat: str, session: str, completed_at: str) -> str:
-    return f"【{project}】【{chat}】【{session}】变更已完成，{completed_at}"
+def normalize_machine_name(value: str) -> str:
+    name = " ".join(value.split())
+    compact = name.casefold().replace(" ", "").replace("-", "")
+    if "macmini" in compact:
+        return "Mac Mini"
+    if "macbookpro" in compact:
+        return "Mac Book Pro"
+    return name or "Unknown"
+
+
+def infer_machine_name() -> str:
+    configured = first_env("FEISHU_MACHINE_NAME")
+    if configured:
+        return configured.strip()
+
+    try:
+        result = subprocess.run(
+            ["scutil", "--get", "ComputerName"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        detected = result.stdout.strip()
+    except Exception:
+        detected = platform.node()
+    return normalize_machine_name(detected)
+
+
+def completion_message(
+    machine: str,
+    project: str,
+    chat: str,
+    session: str,
+    completed_at: str,
+) -> str:
+    return f"【{machine}】【{project}】【{chat}】【{session}】变更已完成，{completed_at}"
 
 
 def post_json(
@@ -152,6 +189,7 @@ def send_message(message: str, timeout: float) -> dict[str, object]:
 
 def main() -> int:
     args = parse_args()
+    machine = args.machine or infer_machine_name()
     project = args.project or infer_project(args.cwd)
     if project.lower() == "codex":
         project = "Codex"
@@ -164,7 +202,7 @@ def main() -> int:
         or chat
     )
     completed_at = args.time or local_time()
-    message = completion_message(project, chat, session, completed_at)
+    message = completion_message(machine, project, chat, session, completed_at)
 
     if args.dry_run:
         print(
