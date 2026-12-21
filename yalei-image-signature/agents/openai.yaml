@@ -1,4 +1,0 @@
-interface:
-  display_name: "亚雷时光机图片署名"
-  short_description: "生成图片时添加左上角日期和账号署名，按最终裁切核对等距留白"
-  default_prompt: "使用 $yalei-image-signature 为这张图添加日期和亚雷时光机署名，并核对成图左侧与上方留白。"

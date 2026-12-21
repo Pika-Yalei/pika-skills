@@ -1,0 +1,4 @@
+interface:
+  display_name: "亚雷时光机 · 公众号排版与图片署名"
+  short_description: "排版公众号随笔，设计手绘封面，并为生成的图片添加左上角等距署名"
+  default_prompt: "使用 $yalei-wechat 保留原文排版这篇公众号随笔，拟标题和摘要，并生成带左上角等距署名的手绘封面。"
