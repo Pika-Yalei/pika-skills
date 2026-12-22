@@ -1,6 +1,6 @@
 # Pika Skills
 
-个人 Codex Skill 仓库。独立技能放在根目录，技能套件保留上游目录结构。
+Pika Skill 仓库。
 
 ## Skill 索引
 
