@@ -593,10 +593,13 @@ class CheckJavaLayout {
                 for (Tree member : tree.getMembers()) {
                     if (tree.getKind() != Tree.Kind.ANNOTATION_TYPE && member instanceof MethodTree method) {
                         Set<Modifier> flags = method.getModifiers().getFlags();
-                        if (!flags.contains(Modifier.PUBLIC) && !flags.contains(Modifier.PROTECTED) && !flags.contains(Modifier.PRIVATE)) {
+                        if (tree.getKind() == Tree.Kind.INTERFACE && flags.contains(Modifier.PUBLIC)) {
+                            reportSpan("method-access", method.getModifiers(), method.getReturnType(),
+                                "Omit redundant public on interface method '" + method.getName() + "'.");
+                        } else if (!flags.contains(Modifier.PUBLIC) && !flags.contains(Modifier.PROTECTED) && !flags.contains(Modifier.PRIVATE)) {
                             if (method.getReturnType() == null) {
                                 reportConstructorAccess(tree, method);
-                            } else {
+                            } else if (tree.getKind() != Tree.Kind.INTERFACE) {
                                 reportSingle("method-access", method.getReturnType(),
                                     "Declare explicit access for method '" + method.getName() + "' (public, protected or private).");
                             }
@@ -612,7 +615,6 @@ class CheckJavaLayout {
 
                     previous = member;
                 }
-
                 return super.visitClass(tree, unused);
             }
 
