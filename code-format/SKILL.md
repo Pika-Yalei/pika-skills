@@ -28,6 +28,7 @@ python3 -B ~/.codex/skills/code-format/scripts/check_java_format.py
 
 - 顶层类必须显式声明为 `public`，默认不加 `final`。例如写作 `public class PendingRollbackRows`。确有禁止继承的设计约束时，说明理由再保留 `final`。
 - 接口中声明的公开方法（包括抽象方法、`default` 方法和 `static` 方法）必须省略 `public`。检查时报告显式声明的 `public`，格式化时删除它。保留顶层接口声明的 `public`。接口私有方法仍须显式写 `private`。
+- MyBatis 和 MyBatis-Plus 的 Mapper 接口只允许声明直接对应 SQL 映射的抽象方法。禁止在接口中编写 `default`、`static`、`private` 或其他带方法体的方法，即使只是转调另一个 Mapper 方法。参数处理、调用封装、结果转换和业务逻辑放在调用方或 Service 层。检查时逐个核对 Mapper 方法，报告违规方法的文件、行号和迁移建议。
 - 其他方法（包括实现类中的接口实现方法）必须显式声明 `public`、`protected` 或 `private`，按调用范围选择最小可用权限。检查生产代码和测试代码，覆盖静态、抽象、泛型和多行方法声明。构造函数按下方构造规则处理，注解元素不按普通方法检查。
 - 每次 Java 检查均使用本技能的 `check_java_format.py` 复核上述声明规则。非 CloudCanal 项目仅采用适用的检查项。涉及可见性或继承约束的修改需复核调用关系，禁止机械地把所有方法改成 `public`。
 
