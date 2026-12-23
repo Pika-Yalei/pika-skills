@@ -1,33 +1,51 @@
 ---
 name: code-format
-description: Review or format Java and MyBatis mapper XML using the applicable AGENTS.md coding rules. Use for Java formatting, changed-file style checks, or CloudCanal canal-format reviews and IDEA reformatting.
+description: Review or format Java and MyBatis mapper XML under project and local coding rules. Use for file, working tree, staged or PR checks, optional MySQL lint, IDEA inspection reports, CloudCanal canal-format previews and confirmed IDEA Reformat Code.
 ---
 
 # Java 与 MyBatis 代码格式
 
-先读目标仓库及文件路径上适用的 `AGENTS.md`，并确认相关格式化配置。按用户明确要求和项目规则处理。当前的 `~/.codex/AGENTS.md` 是下列本地约定的维护来源。
+先读目标仓库及文件路径上适用的 `AGENTS.md`，确认项目格式化配置。遵循用户明确要求和项目规则。检查器集成自 [hellojuantu/java-format](https://github.com/hellojuantu/my-skills/tree/d24305cc2e99426beb46499ab9316971f3c8b5a8/java-format)，已按下列本地约定调整。
 
-## 确认范围
+## 确认范围并运行检查
 
-- 单独调用 `$code-format` 或只要求检查格式时，检查当前 checkout 中已暂存、未暂存和未跟踪的 Java 与 MyBatis mapper XML，列出文件和带行号的问题。用户指定文件或比较范围时按指定范围检查。
-- 用户明确要求修改格式时，在授权范围内修改并检查差异。若要另外运行 IDEA **Reformat Code** 或对更多文件执行批量格式化，先展示涉及的文件、选区和拟议差异，明确范围后再执行。仅整理格式时保持行为与接口契约，涉及业务或结构调整的发现留在审查结果里。
-
-## 注释语言
-
-- 新增或修改注释时只用英文，禁止写中文注释。此规则适用于 Java 行注释、块注释、Javadoc、MyBatis XML 注释和 SQL 注释。
-- 检查时报告新增或修改的中文注释所在的文件和行号。保留与本次改动无关的已有注释。
-
-## CloudCanal 自动检查
-
-在每个目标 CloudCanal 仓库中运行。使用当前本地 checkout。
+单独调用 `$code-format` 或只要求检查时，仅读取并报告问题。每次 Java 检查都运行[本技能的检查器](scripts/check_java_format.py)。使用 Python 3.10+，Java 检查需项目支持的 JDK 17+，确保 `java` 与 `javac` 可用。在每个目标 Git 仓库中分别执行，或加 `--repo DIR` 指定仓库。其他项目同时使用自身检查器，只采纳适用的团队规则。
 
 ```sh
 python3 -B ~/.codex/skills/code-format/scripts/check_java_format.py
 ```
 
-- 检查 PR 提交范围时加 `--base <ref>`，需要指定提交时再加 `--head <ref>`。也可用 `--repo <path>` 指定 checkout。
-- Java 布局和参数检查用项目支持的 JDK，脚本要求 JDK 17 或更新版本。Eclipse 格式预览使用项目的 `canal-format` 配置和 IDEA Eclipse Formatter。如果脚本找不到已安装的 `eclipse.jar`，可用 `CC_ECLIPSE_FORMATTER_JAR` 指定路径。
-- 对照项目规则和本地约定逐条核实输出。尤其要复核终止 `return` 前的空行，同时检查脚本遗漏的块间距和结构规则。报告实际检查结果及因环境缺失而跳过的检查。其他项目使用其自身的检查器和团队规则。
+| 检查范围 | 追加参数与注意事项 |
+| --- | --- |
+| 当前改动 | 默认检查工作区相对 HEAD 的最终内容，含已暂存、未暂存和未跟踪的 Java 与 MyBatis XML。 |
+| 指定文件 | 每个文件追加一次 `--file PATH`，路径相对仓库根目录。常规检查只关注改动，整文件预览另见下节。 |
+| 提交前 | `--staged` 只读暂存区。保留部分暂存，不重置或重新暂存文件。 |
+| PR 或提交范围 | `--base REF` 从共同祖先比较至 HEAD，可用 `--head REF` 指定目标提交。 |
+| 单表查询 | Pay 的 Mapper 默认检查。其他项目有单表要求时才加 `--single-table`，检查 JOIN 和子查询。 |
+| MySQL 脚本 | 仅对 MySQL 输入加 `--mysql` 纳入变更的 `.sql` 文件。混合方言仓库用 `--file` 限定目标。 |
+
+## 格式化与 IDEA 预览
+
+- 用户明确要求修改时，仅在授权范围内修改并检查差异。仅整理格式时保持行为和接口契约，业务或结构调整单独报告。
+- 单独要求 Java 格式化时，先在工作区运行以下只读预览。多个文件重复 `--file`，展示 Eclipse 格式化和语句间距调整的完整 diff，包括改动行之外的变化。该命令不替代常规检查。
+  ```sh
+  python3 -B ~/.codex/skills/code-format/scripts/check_java_format.py --format-preview --file PATH
+  ```
+- 核对项目的 `.idea/eclipseCodeFormatter.xml`、`codeformat.xml` 和所选配置（CloudCanal 通常使用 `canal-format`）。找不到 IDEA Eclipse Formatter 的 `eclipse.jar` 时可设 `CC_ECLIPSE_FORMATTER_JAR`。若 IDEA 使用不同的格式化器或脚本无法预览，执行 IDEA 格式化前先获取 IDEA 自身的预览。
+- 逐处核对为固定参数换行而增加的 `//`，保留解释性注释。提取具名布尔变量、拆分复杂实参等代码修改单独审查。
+- 运行 IDEA **Reformat Code** 或扩大批量格式化范围前，展示文件、选区和拟议差异，确认范围。对已确认整文件格式化的目标清除选区后逐个执行。用户限定选区或改动行时严格遵守。补齐 IDEA 遗漏的已确认空行调整，复跑预览和常规检查。
+
+## IDEA 检查与结果复核
+
+- 仅在可信项目的工作区检查中使用 `--idea-profile PROFILE.xml` 运行离线检查，或用 `--idea-report PATH` 导入同一工作区最新的 XML 报告或报告目录。两者互斥，不能与暂存区、提交范围或格式预览混用。可用 `IDEA_INSPECT` 指定 `inspect.sh`。
+- 列出检查文件及问题的文件名和行号，区分失败项、警告和未完成项。常规检查退出码 `0` 表示无失败项，仍可能有警告或跳过项，`1` 表示发现违规，`2` 表示检查未完成。单独说明因环境缺失跳过的检查。预览退出码 `0` 只表示成功生成预览。
+- 处理警告前核实框架隐式读写、动态 JSON 键和外部契约。无需 IDEA 即可提示变更顶层类中所有直接调用均丢弃返回值的私有方法。重载、接收者不明确或方法引用等情形需人工核实。
+- 逐条核实脚本输出，尤其是控制块后的末尾 `return`、同组字段间距和访问修饰符。另行检查注释语言、Mapper 方法与 SQL 映射、Lombok 和复杂 Stream 等脚本未完全覆盖的规则。
+
+## 注释语言
+
+- 新增或修改注释时只用英文，禁止写中文注释。此规则适用于 Java 行注释、块注释、Javadoc、MyBatis XML 注释和 SQL 注释。
+- 检查时报告新增或修改的中文注释所在的文件和行号。保留与本次改动无关的已有注释。
 
 ## 本地 Java 约定
 
@@ -35,7 +53,7 @@ python3 -B ~/.codex/skills/code-format/scripts/check_java_format.py
 - 接口中声明的公开方法（包括抽象方法、`default` 方法和 `static` 方法）必须省略 `public`。检查时报告显式声明的 `public`，格式化时删除它。保留顶层接口声明的 `public`。接口私有方法仍须显式写 `private`。
 - MyBatis 和 MyBatis-Plus 的 Mapper 接口只允许声明直接对应 SQL 映射的抽象方法。禁止在接口中编写 `default`、`static`、`private` 或其他带方法体的方法，即使只是转调另一个 Mapper 方法。参数处理、调用封装、结果转换和业务逻辑放在调用方或 Service 层。检查时逐个核对 Mapper 方法，报告违规方法的文件、行号和迁移建议。
 - 其他方法（包括实现类中的接口实现方法）必须显式声明 `public`、`protected` 或 `private`，按调用范围选择最小可用权限。检查生产代码和测试代码，覆盖静态、抽象、泛型和多行方法声明。构造函数按下方构造规则处理，注解元素不按普通方法检查。
-- 每次 Java 检查均使用本技能的 `check_java_format.py` 复核上述声明规则。非 CloudCanal 项目仅采用适用的检查项。涉及可见性或继承约束的修改需复核调用关系，禁止机械地把所有方法改成 `public`。
+- 涉及可见性或继承约束的修改需复核调用关系，禁止机械地把所有方法改成 `public`。
 
 - Lombok 只允许使用 `@Getter`、`@Setter` 和 `@Data`。同一类中多个字段使用相同的访问器时，在类上统一标注一次，避免逐字段重复标注。合并前检查访问范围，特别留意内部资源和可变状态。
 - 所有手写构造函数必须显式声明 `public`、`protected` 或 `private`，不得省略访问修饰符。枚举构造函数显式写 `private`。已有明确访问级别的构造函数保留原权限，缺失时按调用范围选择，保持参数顺序和初始化逻辑。无需为隐式默认构造函数额外生成代码。禁止使用 Lombok 生成构造函数，包括通过 `@Data` 隐式生成所需参数构造函数。只需要访问器时优先使用 `@Getter` 和 `@Setter`。
@@ -51,5 +69,6 @@ python3 -B ~/.codex/skills/code-format/scripts/check_java_format.py
 ## SQL 与验证
 
 - SQL 负责必要的查询、过滤、排序、分页与增删改。审批、权限资格、状态推进、跨表结果组合和 JSON 解析使用简单查询，再在 Java 中批量处理、合并或去重。避免用多层子查询、复杂 `EXISTS`、`CASE` 或 SQL JSON 函数拼装业务逻辑。保留数据库侧保证并发一致性的行锁、乐观锁和原子更新条件。
+- 新增独立的 MyBatis `resultMap` 时，若既无历史映射也找不到同目录中负责该表的 `*Mapper.xml`，手动对照表结构核实持久化列。无法取得表结构时说明缺少的验证。
 - CloudCanal 的 MyBatis XML 按适用的项目规则在 CDATA 中写 SQL 比较符。
 - 修改后检查实际差异，按改动范围运行已有测试、编译或相关运行验证。新增测试类遵循用户和项目规定。

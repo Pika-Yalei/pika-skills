@@ -2,12 +2,11 @@
 """Check the formatting of changed Java //-wrapped calls."""
 
 import argparse
-from codecs import escape_decode
-import os
 from pathlib import Path
 import re
-import subprocess
 import sys
+
+from git_diff import added_lines, git, java_diff_lines, pr_java_diff, pr_range
 
 
 JAVA_LEXEME = re.compile(
@@ -38,7 +37,9 @@ def has_multiple_arguments(line):
     tokens = code_tokens(line)
     pairs = {")": "(", "]": "[", "}": "{", ">": "<"}
     nested = []
-    for token in tokens[:-1]:
+    for index, token in enumerate(tokens[:-1]):
+        if token == "<" and ">" not in tokens[index + 1:]:
+            continue
         if token in pairs.values():
             nested.append(token)
         elif nested and pairs.get(token) == nested[-1]:
@@ -46,69 +47,6 @@ def has_multiple_arguments(line):
         elif token == "," and not nested:
             return True
     return False
-
-
-def git(repo, *args):
-    result = subprocess.run(
-        ["git", "-C", str(repo), *args],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    if result.returncode:
-        raise RuntimeError(result.stderr.strip() or "git failed")
-    return result.stdout
-
-
-def pr_java_diff(repo, base, head="HEAD"):
-    base_commit = git(repo, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}").strip()
-    head_commit = git(repo, "rev-parse", "--verify", "--end-of-options", f"{head}^{{commit}}").strip()
-    merge_base = git(repo, "merge-base", base_commit, head_commit).strip()
-    revision_range = f"{merge_base}..{head_commit}"
-    patch = git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
-                "--src-prefix=a/", "--dst-prefix=b/", "--unified=0", revision_range, "--", "*.java")
-    return revision_range, head_commit, patch
-
-
-def java_diff_lines(diff, suffix=".java"):
-    """Return added line numbers and deletion-only gaps after lines in the new file."""
-    current = None
-    new_line = 0
-    in_hunk = False
-    added = {}
-    deleted_gaps = {}
-    for raw in diff.split("\n"):
-        if raw.startswith("diff --git "):
-            current = None
-            in_hunk = False
-            continue
-        if not in_hunk and raw.startswith("+++ "):
-            path = raw[4:].rstrip("\t")
-            if path.startswith('"') and path.endswith('"'):
-                path = os.fsdecode(escape_decode(path[1:-1].encode())[0])
-            current = path[2:] if path.startswith("b/") and path.endswith(suffix) else None
-            continue
-        if raw.startswith("@@"):
-            in_hunk = True
-            start, _, count = raw.split(" ")[2][1:].partition(",")
-            new_line = int(start)
-            if current is not None and count == "0":
-                deleted_gaps.setdefault(current, set()).add(new_line)
-            continue
-        if not in_hunk or current is None or raw.startswith("\\"):
-            continue
-        if raw.startswith("+"):
-            added.setdefault(current, set()).add(new_line)
-            new_line += 1
-        elif raw.startswith("-"):
-            continue
-        else:
-            new_line += 1
-    return added, deleted_gaps
-
-
-def added_lines(diff):
-    return java_diff_lines(diff)[0]
 
 
 def removed_call_wraps(diff):
@@ -147,37 +85,52 @@ def is_closing_paren_line(stripped):
     return stripped.startswith(")")
 
 
-def call_violation(lines, start):
-    index = start + 1
+def is_boolean_equals(tokens):
+    start = 0
+    while start < len(tokens) and tokens[start] == "(":
+        start += 1
+    if tokens[start:start + 6] not in (["Boolean", ".", "TRUE", ".", "equals", "("],
+                                        ["Boolean", ".", "FALSE", ".", "equals", "("]):
+        return False
+
     depth = 1
-    while index < len(lines):
+    for index in range(start + 6, len(tokens)):
+        if tokens[index] == "(":
+            depth += 1
+        elif tokens[index] == ")":
+            depth -= 1
+            if depth == 0:
+                suffix = tokens[index + 1:]
+                return suffix == [")"] * start or suffix == [")"] * start + [","]
+    return False
+
+
+def call_violation(lines, start, changed=None):
+    check_all = changed is None or start + 1 in changed
+    depth = 1
+    argument = []
+    for index in range(start + 1, len(lines)):
         stripped = lines[index].strip()
-        if depth == 1 and is_closing_paren_line(stripped):
-            return None
-        if stripped.endswith(" //"):
-            if depth == 1:
+        if depth == 1:
+            if is_closing_paren_line(stripped):
+                return None
+            argument_start = index
+            argument.clear()
+            if check_all or index + 1 in changed:
+                if not stripped.endswith(" //"):
+                    return index, "End every argument with // and put ');' on its own line: " + stripped
                 if has_multiple_arguments(stripped):
                     return index, "Put one argument per line: " + stripped
-                if stripped.startswith(("Boolean.TRUE.equals(", "Boolean.FALSE.equals(")):
-                    return index, "Name the boolean in a local variable before passing it to the wrapped call. " + stripped
-            tokens = code_tokens(stripped)
-            depth += tokens.count("(") - tokens.count(")")
-            if depth <= 0:
-                return None
-            index += 1
-            continue
-        if depth > 1:
-            tokens = code_tokens(stripped)
-            depth += tokens.count("(") - tokens.count(")")
-            if depth <= 0:
-                return None
-            index += 1
-            continue
-        return index, (
-            "End every argument with // and put ');' on its own line: "
-            + stripped
-        )
-    return start, "Unclosed // call"
+        tokens = code_tokens(stripped)
+        argument.extend(tokens)
+        depth += tokens.count("(") - tokens.count(")")
+        if depth <= 0:
+            return None
+        if depth == 1 and is_boolean_equals(argument):
+            if check_all or any(line in changed for line in range(argument_start + 1, index + 2)):
+                return argument_start, "Name the boolean in a local variable before passing it to the wrapped call. " + lines[argument_start].strip()
+    if check_all:
+        return start, "Unclosed // call"
 
 
 def violations_in_sources(sources, diff, touched):
@@ -188,12 +141,10 @@ def violations_in_sources(sources, diff, touched):
             continue
         lines = source.splitlines()
         for start in call_starts(source):
-            violation = call_violation(lines, start)
+            violation = call_violation(lines, start, numbers)
             if violation is None:
                 continue
             line_index, message = violation
-            if (line_index + 1) not in numbers and (start + 1) not in numbers:
-                continue
             found.append(f"{path}:{line_index + 1}: {message}")
     return found
 

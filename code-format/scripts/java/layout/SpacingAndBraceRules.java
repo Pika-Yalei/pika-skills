@@ -1,0 +1,181 @@
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+import javax.lang.model.element.Modifier;
+
+import com.sun.source.tree.BlockTree;
+import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.CompoundAssignmentTree;
+import com.sun.source.tree.ExpressionStatementTree;
+import com.sun.source.tree.IfTree;
+import com.sun.source.tree.StatementTree;
+import com.sun.source.tree.Tree;
+import com.sun.source.tree.VariableTree;
+
+public class SpacingAndBraceRules {
+
+    private static final Pattern STATIC_MODIFIER = Pattern.compile("\\bstatic\\b");
+
+    private static final Pattern FINAL_MODIFIER  = Pattern.compile("\\bfinal\\b");
+
+    private SpacingAndBraceRules() {
+    }
+
+    public static void checkFieldSpacing(LayoutContext ctx, ClassTree owner) {
+        Tree previous = null;
+        for (Tree member : owner.getMembers()) {
+            if (isRegularField(ctx, owner, previous) && isRegularField(ctx, owner, member)) {
+                String leftName = ((VariableTree) previous).getName().toString();
+                String rightName = ((VariableTree) member).getName().toString();
+                boolean bothStaticFinal = explicitStaticFinal(ctx, previous) && explicitStaticFinal(ctx, member);
+                String rule = bothStaticFinal ? "static-field" : "field";
+                ctx.reportPair(rule, previous, member, leftName + ":" + rightName);
+            }
+
+            previous = member;
+        }
+    }
+
+    public static void checkIfBraces(LayoutContext ctx, IfTree tree) {
+        Tree body = tree.getThenStatement();
+        if (body != null && body.getKind() != Tree.Kind.BLOCK) {
+            ctx.reportSpan("brace", tree, body, "if");
+        }
+
+        Tree elseBody = tree.getElseStatement();
+        if (elseBody != null && elseBody.getKind() != Tree.Kind.BLOCK && elseBody.getKind() != Tree.Kind.IF) {
+            ctx.reportSingle("brace", elseBody, "else");
+        }
+    }
+
+    public static void checkLoopBraces(LayoutContext ctx, Tree loop, Tree body, String label) {
+        if (body != null && body.getKind() != Tree.Kind.BLOCK) {
+            ctx.reportSpan("brace", loop, body, label);
+        }
+    }
+
+    public static void checkStatementSpacing(LayoutContext ctx, List<? extends StatementTree> statements) {
+        StatementTree previous = null;
+        for (StatementTree statement : statements) {
+            String rule = gapRule(ctx, previous, statement);
+            if (statement.getKind() == Tree.Kind.RETURN && statement == statements.get(statements.size() - 1)
+                && rule != null && !rule.equals("multiline-gap")) {
+                rule = "terminal-return-gap";
+            }
+
+            if (rule != null) {
+                ctx.reportPair(rule, previous, statement, null);
+            }
+
+            previous = statement;
+        }
+    }
+
+    private static String gapRule(LayoutContext ctx, StatementTree previous, StatementTree statement) {
+        if (isIfBlock(previous) && isIfBlock(statement)) {
+            return "if-gap";
+        }
+
+        if (isEarlyReturnGuard(previous)) {
+            return "return-gap";
+        }
+
+        if (isEarlyExitGuard(previous)) {
+            return "guard-gap";
+        }
+
+        if (previous == null) {
+            return null;
+        }
+        return switch (previous.getKind()) {
+            case TRY -> "try-gap";
+            case IF, FOR_LOOP, ENHANCED_FOR_LOOP, WHILE_LOOP, DO_WHILE_LOOP, SWITCH, SYNCHRONIZED, BLOCK -> "block-gap";
+            case VARIABLE, EXPRESSION_STATEMENT -> multilineGap(ctx, previous, statement);
+            default -> null;
+        };
+    }
+
+    private static String multilineGap(LayoutContext ctx, StatementTree previous, StatementTree statement) {
+        if (ctx.line(ctx.start(previous)) >= ctx.line(ctx.end(previous) - 1)) {
+            return null;
+        }
+
+        if (previous instanceof VariableTree variable) {
+            return variable.getInitializer() == null ? null : "multiline-gap";
+        }
+
+        Tree expression = ((ExpressionStatementTree) previous).getExpression();
+        return switch (expression.getKind()) {
+            case METHOD_INVOCATION -> isLoop(statement) ? "loop-gap" : "multiline-gap";
+            case NEW_CLASS, ASSIGNMENT -> "multiline-gap";
+            default -> expression instanceof CompoundAssignmentTree ? "multiline-gap" : null;
+        };
+    }
+
+    private static boolean isRegularField(LayoutContext ctx, ClassTree owner, Tree tree) {
+        if (!(tree instanceof VariableTree field)) {
+            return false;
+        }
+
+        if (owner.getKind() == Tree.Kind.RECORD && !field.getModifiers().getFlags().contains(Modifier.STATIC)) {
+            return false;
+        }
+
+        if (owner.getKind() == Tree.Kind.ENUM) {
+            return field.getType() != null && ctx.end(field.getType()) >= 0;
+        }
+        return true;
+    }
+
+    private static boolean explicitStaticFinal(LayoutContext ctx, Tree tree) {
+        if (!(tree instanceof VariableTree field) || field.getType() == null || !field.getModifiers().getFlags().containsAll(Set.of(Modifier.STATIC, Modifier.FINAL))) {
+            return false;
+        }
+
+        int start = (int) ctx.start(field);
+        int type = (int) ctx.start(field.getType());
+        if (start < 0 || type <= start) {
+            return false;
+        }
+
+        String modifiers = ctx.getSource().substring(start, type);
+        return STATIC_MODIFIER.matcher(modifiers).find() && FINAL_MODIFIER.matcher(modifiers).find();
+    }
+
+    private static boolean isIfBlock(Tree tree) {
+        return tree instanceof IfTree branch && branch.getThenStatement().getKind() == Tree.Kind.BLOCK;
+    }
+
+    private static boolean isEarlyReturnGuard(Tree tree) {
+        if (!(tree instanceof IfTree branch) || branch.getElseStatement() != null || !(branch.getThenStatement() instanceof BlockTree block)) {
+            return false;
+        }
+
+        List<? extends StatementTree> statements = block.getStatements();
+        return !statements.isEmpty() && statements.get(statements.size() - 1).getKind() == Tree.Kind.RETURN;
+    }
+
+    private static boolean isEarlyExitGuard(Tree tree) {
+        if (!(tree instanceof IfTree branch) || branch.getElseStatement() != null || !(branch.getThenStatement() instanceof BlockTree block)) {
+            return false;
+        }
+
+        List<? extends StatementTree> statements = block.getStatements();
+        if (statements.isEmpty()) {
+            return false;
+        }
+
+        Tree.Kind last = statements.get(statements.size() - 1).getKind();
+        return last == Tree.Kind.THROW || last == Tree.Kind.CONTINUE || last == Tree.Kind.BREAK || last == Tree.Kind.YIELD;
+    }
+
+    private static boolean isLoop(Tree tree) {
+        if (tree == null) {
+            return false;
+        }
+
+        Tree.Kind kind = tree.getKind();
+        return kind == Tree.Kind.FOR_LOOP || kind == Tree.Kind.ENHANCED_FOR_LOOP || kind == Tree.Kind.WHILE_LOOP || kind == Tree.Kind.DO_WHILE_LOOP;
+    }
+}
