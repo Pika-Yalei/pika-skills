@@ -12,6 +12,11 @@ description: Review or format Java and MyBatis mapper XML using the applicable A
 - 单独调用 `$code-format` 或只要求检查格式时，检查当前 checkout 中已暂存、未暂存和未跟踪的 Java 与 MyBatis mapper XML，列出文件和带行号的问题。用户指定文件或比较范围时按指定范围检查。
 - 用户明确要求修改格式时，在授权范围内修改并检查差异。若要另外运行 IDEA **Reformat Code** 或对更多文件执行批量格式化，先展示涉及的文件、选区和拟议差异，明确范围后再执行。仅整理格式时保持行为与接口契约，涉及业务或结构调整的发现留在审查结果里。
 
+## 注释语言
+
+- 新增或修改注释时只用英文，禁止写中文注释。此规则适用于 Java 行注释、块注释、Javadoc、MyBatis XML 注释和 SQL 注释。
+- 检查时报告新增或修改的中文注释所在的文件和行号。保留与本次改动无关的已有注释。
+
 ## CloudCanal 自动检查
 
 在每个目标 CloudCanal 仓库中运行。使用当前本地 checkout。
