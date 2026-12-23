@@ -5,7 +5,7 @@ description: Review or format Java and MyBatis mapper XML under project and loca
 
 # Java 与 MyBatis 代码格式
 
-先读目标仓库及文件路径上适用的 `AGENTS.md`，确认项目格式化配置。遵循用户明确要求和项目规则。检查器集成自 [hellojuantu/java-format](https://github.com/hellojuantu/my-skills/tree/d24305cc2e99426beb46499ab9316971f3c8b5a8/java-format)，已按下列本地约定调整。
+先读目标仓库及文件路径上适用的 `AGENTS.md`，确认项目格式化配置。遵循用户明确要求和项目规则。
 
 ## 确认范围并运行检查
 
