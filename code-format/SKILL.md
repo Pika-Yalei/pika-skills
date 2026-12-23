@@ -1,6 +1,6 @@
 ---
 name: code-format
-description: Review or format Java and MyBatis mapper XML under project and local coding rules. Use for file, working tree, staged or PR checks, optional MySQL lint, IDEA inspection reports, CloudCanal canal-format previews and confirmed IDEA Reformat Code.
+description: Review or format Java and MyBatis mapper XML under project and local coding rules. Use for full repositories, files, working tree changes, staged or PR checks, optional MySQL lint, IDEA inspections, CloudCanal canal-format previews and confirmed IDEA Reformat Code.
 ---
 
 # Java 与 MyBatis 代码格式
@@ -9,7 +9,9 @@ description: Review or format Java and MyBatis mapper XML under project and loca
 
 ## 确认范围并运行检查
 
-单独调用 `$code-format` 或只要求检查时，仅读取并报告问题。每次 Java 检查都运行[本技能的检查器](scripts/check_java_format.py)。使用 Python 3.10+，Java 检查需项目支持的 JDK 17+，确保 `java` 与 `javac` 可用。在每个目标 Git 仓库中分别执行，或加 `--repo DIR` 指定仓库。其他项目同时使用自身检查器，只采纳适用的团队规则。
+单独调用 `$code-format` 或只要求检查时，仅读取并报告问题。每次 Java 检查都运行[本技能的检查器](scripts/check_java_format.py)。使用 Python 3.10+ 和项目支持的 JDK 17+，确保 `java` 与 `javac` 可用。在每个目标 Git 仓库中分别执行，或加 `--repo DIR` 指定仓库。其他项目同时使用自身检查器，只采纳适用的团队规则。
+
+工作区有 Java 检查目标且仓库根目录存在 `.idea` 时，默认启动 IDEA 离线检查。**项目不可信或信任状态未知时，必须加 `--no-idea`**。用 `--help` 查看完整选项。
 
 ```sh
 python3 -B ~/.codex/skills/code-format/scripts/check_java_format.py
@@ -18,11 +20,13 @@ python3 -B ~/.codex/skills/code-format/scripts/check_java_format.py
 | 检查范围 | 追加参数与注意事项 |
 | --- | --- |
 | 当前改动 | 默认检查工作区相对 HEAD 的最终内容，含已暂存、未暂存和未跟踪的 Java 与 MyBatis XML。 |
-| 指定文件 | 每个文件追加一次 `--file PATH`，路径相对仓库根目录。常规检查只关注改动，整文件预览另见下节。 |
+| 指定文件 | 每个文件追加一次 `--file PATH`，使用仓库相对路径或绝对路径。默认检查改动，检查整个文件用 `--all --file PATH`。 |
+| 全仓检查 | `--all` 检查工作区中已跟踪和未被 Git 忽略的未跟踪文件，跳过已删除文件和符号链接。与暂存区、提交范围、格式预览互斥。 |
+| 排除路径 | 可重复传入 `--exclude PATH`，也会读取对应工作区、暂存区或目标提交根目录的 `.java-format-ignore`。每行一个仓库相对文件或目录，按字面匹配，忽略空行和以 `#` 开头的注释。排除规则对显式 `--file` 也生效，不影响格式预览。 |
 | 提交前 | `--staged` 只读暂存区。保留部分暂存，不重置或重新暂存文件。 |
 | PR 或提交范围 | `--base REF` 从共同祖先比较至 HEAD，可用 `--head REF` 指定目标提交。 |
 | 单表查询 | Pay 的 Mapper 默认检查。其他项目有单表要求时才加 `--single-table`，检查 JOIN 和子查询。 |
-| MySQL 脚本 | 仅对 MySQL 输入加 `--mysql` 纳入变更的 `.sql` 文件。混合方言仓库用 `--file` 限定目标。 |
+| MySQL 脚本 | 仅对 MySQL 输入加 `--mysql`，在所选范围内检查 `.sql` 文件并给出警告。混合方言仓库用 `--file` 限定目标。 |
 
 ## 格式化与 IDEA 预览
 
@@ -37,7 +41,9 @@ python3 -B ~/.codex/skills/code-format/scripts/check_java_format.py
 
 ## IDEA 检查与结果复核
 
-- 仅在可信项目的工作区检查中使用 `--idea-profile PROFILE.xml` 运行离线检查，或用 `--idea-report PATH` 导入同一工作区最新的 XML 报告或报告目录。两者互斥，不能与暂存区、提交范围或格式预览混用。可用 `IDEA_INSPECT` 指定 `inspect.sh`。
+- 可信项目默认使用[内置配置](scripts/idea-default.xml)，可用 `IDEA_INSPECT` 指定 `inspect.sh`。IDEA 扫描整个项目，检查器按选定文件和行过滤报告。只需源码检查时使用 `--no-idea`。
+- `--idea-profile PROFILE.xml` 指定自定义配置，`--idea-report PATH` 直接导入同一工作区最新的 XML 报告或报告目录。两者和 `--no-idea` 三选一。暂存区、提交范围和格式预览均不启动 IDEA，也不导入报告。
+- 范围内的 IDEA 错误会导致检查失败。启动器缺失或执行失败时，继续完成源码检查并返回 `2`。报告 IDEA 未完成的原因，不能用跳过 IDEA 后的结果代替完整检查。
 - 列出检查文件及问题的文件名和行号，区分失败项、警告和未完成项。常规检查退出码 `0` 表示无失败项，仍可能有警告或跳过项，`1` 表示发现违规，`2` 表示检查未完成。单独说明因环境缺失跳过的检查。预览退出码 `0` 只表示成功生成预览。
 - 处理警告前核实框架隐式读写、动态 JSON 键和外部契约。无需 IDEA 即可提示变更顶层类中所有直接调用均丢弃返回值的私有方法。重载、接收者不明确或方法引用等情形需人工核实。
 - 逐条核实脚本输出，尤其是控制块后的末尾 `return`、同组字段间距和访问修饰符。另行检查注释语言、Mapper 方法与 SQL 映射、Lombok 和复杂 Stream 等脚本未完全覆盖的规则。
@@ -52,6 +58,7 @@ python3 -B ~/.codex/skills/code-format/scripts/check_java_format.py
 - 顶层类必须显式声明为 `public`，默认不加 `final`。例如写作 `public class PendingRollbackRows`。确有禁止继承的设计约束时，说明理由再保留 `final`。
 - 接口中声明的公开方法（包括抽象方法、`default` 方法和 `static` 方法）必须省略 `public`。检查时报告显式声明的 `public`，格式化时删除它。保留顶层接口声明的 `public`。接口私有方法仍须显式写 `private`。
 - MyBatis 和 MyBatis-Plus 的 Mapper 接口只允许声明直接对应 SQL 映射的抽象方法。禁止在接口中编写 `default`、`static`、`private` 或其他带方法体的方法，即使只是转调另一个 Mapper 方法。参数处理、调用封装、结果转换和业务逻辑放在调用方或 Service 层。检查时逐个核对 Mapper 方法，报告违规方法的文件、行号和迁移建议。
+- 检查器根据 `@Mapper`、MyBatis-Plus `BaseMapper`、包名和导入识别 Mapper 方法体，排除显式标注的 MapStruct 接口。使用自定义父接口或扫描配置时，人工核对实际归属和 SQL 映射。
 - 其他方法（包括实现类中的接口实现方法）必须显式声明 `public`、`protected` 或 `private`，按调用范围选择最小可用权限。检查生产代码和测试代码，覆盖静态、抽象、泛型和多行方法声明。构造函数按下方构造规则处理，注解元素不按普通方法检查。
 - 涉及可见性或继承约束的修改需复核调用关系，禁止机械地把所有方法改成 `public`。
 

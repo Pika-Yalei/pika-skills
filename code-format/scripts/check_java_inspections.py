@@ -1,4 +1,4 @@
-"""Read IntelliJ IDEA offline inspection reports for the changed Java lines."""
+"""Read IntelliJ IDEA offline inspection reports for the selected Java lines."""
 
 import os
 from pathlib import Path
@@ -28,8 +28,11 @@ def inspect_project(repo, profile, additions):
         result = subprocess.run([launcher, str(repo), str(profile.resolve()), str(report), "-v0"],
                                 cwd=repo, env=env, capture_output=True, text=True)
         if result.returncode:
-            detail = (result.stdout + result.stderr).strip()
-            raise RuntimeError(f"IDEA inspection failed (exit {result.returncode}): {detail[:1600]}")
+            # IDEA prints project errors between timestamped startup and shutdown logs.
+            detail = (result.stdout + "\n" + result.stderr).strip()
+            messages = [line for line in detail.splitlines() if line and not re.match(r"\d{4}-\d\d-\d\d |\s+at ", line)]
+            summary = "\n".join(messages) or detail
+            raise RuntimeError(f"IDEA inspection failed (exit {result.returncode}): {summary[-1600:]}")
         return inspection_findings(repo, report, additions)
 
 
@@ -79,10 +82,11 @@ def inspection_findings(repo, report, additions):
     return findings
 
 
-def report_inspections(findings):
+def report_inspections(findings, *, whole=False):
     failed = False
     for error, message in findings.values():
         failed |= error
         print(("Error: " if error else "Warning: ") + message)
-    print(f"IDEA findings on changed lines: {len(findings)}")
+    scope = "all lines" if whole else "changed lines"
+    print(f"IDEA findings on {scope}: {len(findings)}")
     return failed
