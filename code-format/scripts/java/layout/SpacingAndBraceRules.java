@@ -23,17 +23,26 @@ public class SpacingAndBraceRules {
     }
 
     public static void checkFieldSpacing(LayoutContext ctx, ClassTree owner) {
+        String ownerId = Long.toString(ctx.start(owner));
+        if (owner.getSimpleName().isEmpty()) {
+            ctx.reportSingle("anonymous-body", owner, null);
+        }
+
         Tree previous = null;
         for (Tree member : owner.getMembers()) {
-            if (isRegularField(ctx, owner, previous) && isRegularField(ctx, owner, member)) {
-                String leftName = ((VariableTree) previous).getName().toString();
-                String rightName = ((VariableTree) member).getName().toString();
-                boolean bothStaticFinal = explicitStaticFinal(ctx, previous) && explicitStaticFinal(ctx, member);
-                String rule = bothStaticFinal ? "static-field" : "field";
-                ctx.reportPair(rule, previous, member, leftName + ":" + rightName);
-            }
+            if (isRegularField(ctx, owner, member)) {
+                // An isolated field also triggers spacing checks for the entire class.
+                ctx.reportSingle("field-declaration", member, ownerId);
+                if (previous != null) {
+                    boolean bothStaticFinal = explicitStaticFinal(ctx, previous) && explicitStaticFinal(ctx, member);
+                    String rule = bothStaticFinal ? "static-field" : "field";
+                    ctx.reportPair(rule, previous, member, ownerId);
+                }
 
-            previous = member;
+                previous = member;
+            } else {
+                previous = null;
+            }
         }
     }
 

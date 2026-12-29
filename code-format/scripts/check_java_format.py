@@ -157,11 +157,11 @@ def java_layout(sources, *, resolve_types=True):
             name, rule = parts[0], parts[1]
             if rule in FIELD_RULES:
                 bounds = tuple(map(int, parts[2:6]))
-                detail = (parts[6], parts[7])
+                detail = parts[6]
             elif rule in BLOCK_GAP_MESSAGES or rule == "import-gap":
                 bounds = tuple(map(int, parts[2:6]))
                 detail = None
-            elif rule in {"brace", "var-local", "unused-import", "import-order", "debug-output"} | TEAM_RULES | MAIN_RULES | SUGGESTIONS | MESSAGE_RULES:
+            elif rule in {"field-declaration", "brace", "var-local", "unused-import", "import-order", "debug-output"} | TEAM_RULES | MAIN_RULES | SUGGESTIONS | MESSAGE_RULES:
                 bounds = tuple(map(int, parts[2:4]))
                 detail = ":".join(parts[4:])
             else:
@@ -174,60 +174,52 @@ def changed_region(first, last, additions, deleted_gaps):
     return any(first <= line <= last for line in additions) or any(first <= gap < last for gap in deleted_gaps)
 
 
-def field_gap_ok(lines, left_last, right_first):
-    between = lines[left_last:right_first - 1]
-    blanks = [line for line in between if not line.strip()]
-    has_comment = any(line.strip() for line in between)
-    return bool(blanks) if has_comment else len(blanks) == 1
-
-
-def field_kind(lines, first, last):
-    text = "\n".join(lines[first - 1:last])
-    if re.search(r"@(?:Resource|Autowired)\b", text):
-        return "resource"
-    if re.search(r"\bstatic\b", text) and re.search(r"\bfinal\b", text):
-        return "static-final"
-    return "plain"
-
-
-def pair_touched(bounds, changed, deleted):
-    left_first, left_last, right_first, right_last = bounds
-    return (
-        changed_region(left_first, left_last, changed, deleted)
-        or changed_region(right_first, right_last, changed, deleted)
-        or any(left_last < line < right_first for line in changed)
-        or any(left_last <= gap < right_first for gap in deleted)
-    )
-
-
-def normalized_span(lines, first, last):
-    return "".join("".join(lines[first - 1:last]).split())
-
-
-def baseline_layout_state(before_sources):
-    """Collect pre-existing tight field pairs (with normalized text) and unused imports from baseline sources."""
-    tight_fields = {}
-    unused_imports = {}
-    if not before_sources:
-        return tight_fields, unused_imports
-    before_lines = {path: source.split("\n") for path, source in before_sources.items()}
+def baseline_unused_imports(before_sources):
+    unused = {}
     try:
-        entries = list(java_layout(before_sources, resolve_types=False))
+        for path, rule, _, detail in java_layout(before_sources, resolve_types=False):
+            if rule == "unused-import":
+                unused.setdefault(path, set()).add(detail)
     except RuntimeError:
-        return tight_fields, unused_imports
-    for path, rule, bounds, detail in entries:
-        if rule in FIELD_RULES:
-            left_first, left_last, right_first, right_last = bounds
-            if not field_gap_ok(before_lines[path], left_last, right_first):
-                signature = (
-                    detail,
-                    normalized_span(before_lines[path], left_first, left_last),
-                    normalized_span(before_lines[path], right_first, right_last),
-                )
-                tight_fields.setdefault(path, set()).add(signature)
-        elif rule == "unused-import":
-            unused_imports.setdefault(path, set()).add(detail)
-    return tight_fields, unused_imports
+        return {}
+    return unused
+
+
+def field_declarations(entries):
+    # An anonymous class can be inside an initializer. Its members belong to that class alone.
+    bodies = {}
+    for path, rule, bounds, _ in entries:
+        if rule == "anonymous-body":
+            bodies.setdefault(path, []).append(bounds)
+
+    for path, rule, bounds, owner in entries:
+        if rule != "field-declaration":
+            continue
+        first, last = bounds
+        if first < last:
+            for start, end in bodies.get(path, ()):
+                if first <= start < end <= last:
+                    yield path, owner, first, start
+                    first = end
+        yield path, owner, first, last
+
+
+def field_separator(lines, left_last, right_first):
+    # Keep leading comments attached to the next field, ignoring blank lines inside them.
+    last_line = lines[left_last - 1].rstrip("\r\n")
+    if "/*" in last_line:
+        # Skip a trailing block comment that continues past the field declaration.
+        region = "\n".join(line.rstrip("\r\n") for line in lines[left_last - 1:right_first])
+        for token in JAVA_LEXEME.finditer(region):
+            if token.start() >= len(last_line):
+                break
+            if token[0].startswith("/*") and "\n" in token[0]:
+                left_last += token[0].count("\n")
+                break
+    end = left_last + 1
+    while end < right_first and not lines[end - 1].strip():
+        end += 1
+    return left_last, end
 
 
 def gap_adjustment(lines, left_last, right_first, rule):
@@ -265,10 +257,12 @@ def insert_statement_gap(parts, left_last, right_first):
 def space_statements(previews):
     lines = {path: text.splitlines(keepends=True) for path, text in previews.items()}
     for path, rule, bounds, _ in java_layout(previews, resolve_types=False):
-        if rule not in BLOCK_GAP_MESSAGES:
+        if rule not in BLOCK_GAP_MESSAGES and rule not in FIELD_RULES:
             continue
         _, left_last, right_first, _ = bounds
         parts = lines[path]
+        if rule in FIELD_RULES:
+            left_last, right_first = field_separator(parts, left_last, right_first)
         adjustment = gap_adjustment(parts, left_last, right_first, rule)
         # Keep original line indices stable for nested blocks.
         if adjustment > 0 and left_last < right_first:
@@ -284,7 +278,7 @@ def report_format_preview(repo, files):
     # A formatter can collapse existing calls or wrap new ones. Preserve both boundaries.
     _, label, previews = format_snapshots(repo, space_statements(sources), preserve_calls=True)
     spaced = space_statements(previews)
-    print(f"Read-only Eclipse formatter preview ({label}) with statement spacing")
+    print(f"Read-only Eclipse formatter preview ({label}) with field and statement spacing")
     print_format_diff(sources, spaced)
 
 
@@ -314,71 +308,6 @@ def token_spacing(source, changed):
         previous = value
 
 
-def field_groups(entries, lines):
-    group = []
-    for rule, bounds, detail in entries:
-        first, left, right, last = bounds
-        same_kind = field_kind(lines, first, left) == field_kind(lines, right, last)
-        if group and (not same_kind or group[-1][1][2:] != (first, left)):
-            yield group, True
-            group = []
-        if same_kind:
-            group.append((rule, bounds, detail))
-        else:
-            yield [(rule, bounds, detail)], False
-    if group:
-        yield group, True
-
-
-def field_findings(entries, lines, additions, deleted_gaps, tight_before, pr_mode):
-    by_path = {}
-    for path, rule, bounds, detail in entries:
-        if rule in FIELD_RULES and not (is_test_java(path) or (pr_mode and not is_main_java(path))):
-            by_path.setdefault(path, []).append((rule, bounds, detail))
-
-    for path, fields in by_path.items():
-        changed = additions.get(path, ())
-        deleted = deleted_gaps.get(path, ())
-        source = lines[path]
-        for group, same_kind in field_groups(fields, source):
-            styles = set()
-            existing = set()
-            pending = []
-            for rule, bounds, detail in group:
-                first, left, right, last = bounds
-                between = source[left:right - 1]
-                blanks = sum(not line.strip() for line in between)
-                if same_kind and len(between) != blanks:
-                    continue
-                if not same_kind and field_gap_ok(source, left, right):
-                    continue
-                if blanks <= 1:
-                    styles.add(blanks)
-                touched = pair_touched(bounds, changed, deleted)
-                if touched and not blanks:
-                    signature = (detail, normalized_span(source, first, left), normalized_span(source, right, last))
-                    if signature in tight_before.get(path, ()):
-                        touched = False
-                if touched:
-                    pending.append((rule, right, blanks))
-                elif blanks <= 1:
-                    existing.add(blanks)
-
-            # In a compact group flag the new gap, not the surrounding unchanged fields.
-            expected = 0 if same_kind and existing == {0} else 1
-            for rule, right, blanks in pending:
-                if same_kind and blanks <= 1 and (len(styles) == 1 or blanks == expected):
-                    continue
-                noun = "static final field" if rule == "static-field" else "field"
-                if not expected:
-                    message = "Remove blank lines to match the adjacent compact fields."
-                elif not pr_mode and not blanks:
-                    message = f"Insert a blank line before this {noun}."
-                else:
-                    message = f"Use exactly one blank line before this {noun}."
-                yield rule, f"{path}:{right}: {message}"
-
-
 def layout_findings(sources, additions, deleted_gaps, before_sources=None, *, pr_mode=False, inspections=(), whole_messages=False):
     lines = {path: source.split("\n") for path, source in sources.items()}
     entries = list(java_layout(sources))
@@ -387,25 +316,34 @@ def layout_findings(sources, additions, deleted_gaps, before_sources=None, *, pr
             for line, rule, detail in token_spacing(source, additions.get(path, ())):
                 yield rule, f"{path}:{line}: {detail}"
 
-    # Only parse baseline files that actually have a candidate field-spacing or unused-import finding.
-    need_baseline = set()
-    if before_sources:
-        for path, rule, bounds, _ in entries:
-            if path not in before_sources:
-                continue
-            if rule in FIELD_RULES and not is_test_java(path):
-                need_baseline.add(path)
-            elif rule == "unused-import":
-                need_baseline.add(path)
-    tight_before, unused_before = baseline_layout_state(
-        {path: before_sources[path] for path in need_baseline} if need_baseline else {}
-    )
-
-    yield from field_findings(entries, lines, additions, deleted_gaps, tight_before, pr_mode)
+    need_baseline = {path for path, rule, _, _ in entries if rule == "unused-import"}
+    unused_before = baseline_unused_imports({
+        path: source for path, source in (before_sources or {}).items() if path in need_baseline
+    })
+    changed_field_owners = {
+        (path, owner) for path, owner, first, last in field_declarations(entries)
+        if changed_region(first, last, additions.get(path, ()), deleted_gaps.get(path, ()))
+    }
 
     for path, rule, bounds, detail in entries:
         changed = additions.get(path, ())
         deleted = deleted_gaps.get(path, ())
+
+        if rule in {"field-declaration", "anonymous-body"}:
+            continue
+
+        if rule in FIELD_RULES:
+            _, left, right, _ = bounds
+            # A gap-only edit still checks that gap without expanding to the whole class.
+            if (path, detail) not in changed_field_owners and not changed_region(left, right, changed, deleted):
+                continue
+            start, end = field_separator(lines[path], left, right)
+            adjustment = gap_adjustment(lines[path], start, end, rule)
+            if adjustment:
+                noun = "static final field" if rule == "static-field" else "field"
+                action = "Insert a blank line" if adjustment > 0 and not pr_mode else "Use exactly one blank line"
+                yield rule, f"{path}:{right}: {action} before this {noun}."
+            continue
 
         if rule == "message-initial":
             first, last = bounds

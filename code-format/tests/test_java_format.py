@@ -128,7 +128,7 @@ class JavaFormatTest(unittest.TestCase):
             self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
             self.assertIn("Warning: Example.java:7: Renamed.route:", passed.stdout)
 
-    def test_pr_static_final_spacing_checks_changed_production_fields(self):
+    def test_pr_static_final_spacing_checks_changed_production_and_test_fields(self):
         original = """public class Example {
     private static final int LEGACY_FIRST = 1
             + 2
@@ -170,10 +170,13 @@ class JavaFormatTest(unittest.TestCase):
             failed = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
             self.assertEqual([line for line in failed.stdout.splitlines() if "exactly one blank line" in line], [
+                "src/main/java/Example.java:4: Use exactly one blank line before this static final field.",
                 "src/main/java/Example.java:10: Use exactly one blank line before this static final field.",
                 "src/main/java/Example.java:15: Use exactly one blank line before this static final field.",
+                "src/test/java/ExampleTest.java:3: Use exactly one blank line before this static final field.",
             ])
 
+            test_file.write_text(test_file.read_text().replace("A = 1;", "A = 1;\n"))
             file.write_text(original, encoding="utf-8")
             commit_changes(repo, "Restore the expected field spacing")
             passed = subprocess.run(command, capture_output=True, text=True)
@@ -340,6 +343,11 @@ class JavaFormatTest(unittest.TestCase):
             ])
 
             path.write_text(good.replace('"keyspace"', '"updated"'), encoding="utf-8")
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("RedisKeyCountFetcher.java:9: Insert a blank line before this static final field.", result.stdout)
+
+            path.write_text(path.read_text().replace("LEGACY_FIRST = 1;\n", "LEGACY_FIRST = 1;\n\n"), encoding="utf-8")
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

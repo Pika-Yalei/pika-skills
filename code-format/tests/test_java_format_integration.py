@@ -250,7 +250,7 @@ public class BadDemo {
             self.assertEqual(1, res_pr.returncode, res_pr.stdout)
             self.assertIn("remove unused parameter 'unusedParam'", res_pr.stdout)
 
-    def test_preserves_legacy_tight_fields_and_catches_newly_orphaned_import(self):
+    def test_requires_spacing_for_changed_legacy_fields_and_catches_newly_orphaned_import(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = init_repo(Path(tmp))
             rel = "mod/src/main/java/com/example/Legacy.java"
@@ -291,12 +291,16 @@ public class Legacy {
             (repo / rel).write_text(after, encoding="utf-8")
             res = run_format(repo)
             self.assertEqual(1, res.returncode, res.stdout)
-            self.assertIn("Field spacing passed", res.stdout)
+            self.assertIn("Legacy.java:9: Insert a blank line before this field.", res.stdout)
+            self.assertIn("Legacy.java:10: Insert a blank line before this field.", res.stdout)
             self.assertIn("Remove unused import 'java.util.Map'.", res.stdout)
 
             (repo / rel).write_text(after.replace("    private String c;", "\n    private String c;"))
             mixed = run_format(repo)
-            self.assertIn("Legacy.java:11: Remove blank lines to match the adjacent compact fields.", mixed.stdout)
+            self.assertIn("Legacy.java:9: Insert a blank line before this field.", mixed.stdout)
+            self.assertEqual(mixed.stdout.count("blank line before this field."), 1)
+            (repo / rel).write_text(after.replace("    private int    b;", "\n    private int    b;\n"))
+            self.assertIn("Field spacing passed", run_format(repo).stdout)
 
     def test_var_allowed_in_tests_and_jakarta_allowed_in_javax_slot(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -320,6 +324,7 @@ public class SampleTest {
 
     @Resource
     private Foo foo;
+
     private int count;
 
     public void testSomething() {

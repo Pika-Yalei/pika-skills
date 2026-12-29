@@ -51,6 +51,120 @@ def gaps(sources):
 
 
 class StatementSpacingTest(unittest.TestCase):
+    def test_new_field_with_clean_boundaries_checks_only_its_declaring_class(self):
+        path = "PreInitContext.java"
+        source = {path: """public class PreInitContext {
+    private int first;
+    private int second;
+
+    private ImportPlan importPlan;
+
+    private int third;
+    private int fourth;
+    static class Nested {
+        int left;
+        int right;
+    }
+    private void run() {}
+    private int count;
+    private int size;
+}
+class Other {
+    int a;
+    int b;
+}
+"""}
+        def field_lines(line):
+            findings = layout_findings(source, {path: {line}}, {})
+            return [int(msg.split(":")[1]) for rule, msg in findings if rule == "field"]
+
+        self.assertEqual(field_lines(5), [3, 8, 15])
+        self.assertEqual(field_lines(10), [11])
+        self.assertEqual(field_lines(13), [])
+        self.assertEqual(field_lines(18), [19])
+
+    def test_anonymous_class_members_do_not_change_enclosing_field_spacing(self):
+        path = "Worker.java"
+        source = {path: """public class Worker {
+    int first;
+    int second;
+    Runnable task = new Runnable() {
+        int left;
+        int right;
+        public void run() {
+            int local = 1;
+        }
+    };
+}
+"""}
+        for line, expected in [(4, ["3", "4"]), (5, ["6"]), (8, [])]:
+            findings = layout_findings(source, {path: {line}}, {})
+            self.assertEqual([msg.split(":")[1] for rule, msg in findings if rule == "field"], expected)
+
+    def test_isolated_field_change_checks_other_groups_in_the_same_class(self):
+        path = "src/test/java/ExampleTest.java"
+        source = {path: """public class ExampleTest {
+    static final int FIRST = 1;
+    static final int SECOND = 2;
+    private void run() {}
+    @Resource
+    private int value = 1
+            + 2;
+}
+"""}
+        for added, deleted in [({5}, set()), ({7}, set()), (set(), {6})]:
+            findings = layout_findings(source, {path: added}, {path: deleted})
+            self.assertEqual([msg.split(":")[1] for rule, msg in findings if rule == "static-field"], ["3"])
+
+    def test_field_spacing_before_annotations_and_comments(self):
+        before = """public class BinlogTable {
+    private final String database;
+    private final String name;
+    @Getter(AccessLevel.NONE)
+    private final BinlogColumn[] columns;
+    /** Column metadata.
+
+     * Kept with its field. */
+    @Resource
+    private Catalog catalog;
+
+
+    @Resource
+    private Schema schema;
+}
+"""
+        expected = before.replace("database;\n", "database;\n\n").replace("name;\n", "name;\n\n")
+        expected = expected.replace("columns;\n", "columns;\n\n").replace("catalog;\n\n\n", "catalog;\n\n")
+        for newline in ("\n", "\r\n"):
+            path = "BinlogTable.java"
+            source = {path: before.replace("\n", newline)}
+            fixed = {path: expected.replace("\n", newline)}
+            self.assertEqual(space_statements(source), fixed)
+            self.assertEqual(space_statements(fixed), fixed)
+            changed = {path: range(1, 30)}
+            findings = layout_findings(source, changed, {})
+            self.assertEqual([msg.split(":")[1] for rule, msg in findings if rule == "field"], ["3", "4", "9", "13"])
+            self.assertFalse(any(rule == "field" for rule, _ in layout_findings(fixed, changed, {})))
+
+    def test_field_spacing_scope_and_trailing_comment(self):
+        path = "src/test/java/SampleTest.java"
+        source = {path: """public class SampleTest {
+    int first; /* Keep
+                   this note. */
+    int second;
+    int third;
+    public void run() {
+        int x = 1;
+        int y = 2;
+    }
+}
+"""}
+        self.assertFalse(any(rule == "field" for rule, _ in layout_findings(source, {path: {8}}, {})))
+        findings = layout_findings(source, {path: {4}}, {}, before_sources=source)
+        self.assertEqual([msg.split(":")[1] for rule, msg in findings if rule == "field"], ["4", "5"])
+        expected = source[path].replace("note. */\n", "note. */\n\n").replace("second;\n", "second;\n\n")
+        self.assertEqual(space_statements(source), {path: expected})
+
     def test_all_boundaries(self):
         for separator in ("\n", "\n\n"):
             sources = {f"{a}{b}.java": example(a+b, left+separator+right)
