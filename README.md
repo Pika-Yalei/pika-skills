@@ -4,6 +4,7 @@
 
 ```text
 pika-skills/
+├── pika-mode/
 ├── pstack/
 │   ├── skills/
 │   ├── docs/
@@ -26,6 +27,7 @@ pika-skills/
 
 | Skill | 说明 | 入口 |
 | --- | --- | --- |
+| `pika-mode` | 用 `$pika-mode` 手动启用个人开发模式。完成自查、修复、验证和 IDEA 分组后，停在提交前。 | [`SKILL.md`](./pika-mode/SKILL.md) |
 | `pstack` | 包含 `how`、`why`、`poteto-mode` 等 60 个技能，涵盖代码理解、方案设计、开发和验证。 | [使用指南](./pstack/skills/poteto-help/SKILL.md) · [技能目录](./pstack/skills/) |
 | `code-format` | 全仓或按文件、改动、暂存区、PR 检查 Java 和 MyBatis XML，支持路径排除、MySQL 脚本、IDEA 离线检查和 Eclipse 格式预览（含 canal-format）。 | [`SKILL.md`](./code-format/SKILL.md) |
 | `social-card-skill` | 小红书图文、杂志风与瑞士风卡片、公众号封面。 | [`SKILL.md`](./social-card-skill/SKILL.md) |

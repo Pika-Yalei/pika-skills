@@ -1,0 +1,6 @@
+interface:
+  display_name: "Pika Mode"
+  short_description: "按 Pika 的开发习惯完成自查、修复、验证和 IDEA 分组，停在提交前"
+
+policy:
+  allow_implicit_invocation: false
