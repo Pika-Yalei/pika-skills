@@ -56,7 +56,8 @@ python3 -B ~/.codex/skills/code-format/scripts/check_java_format.py
 ## 本地 Java 约定
 
 - 顶层类必须显式声明为 `public`，默认不加 `final`。例如写作 `public class PendingRollbackRows`。确有禁止继承的设计约束时，说明理由再保留 `final`。
-- 接口中声明的公开方法（包括抽象方法、`default` 方法和 `static` 方法）必须省略 `public`。检查时报告显式声明的 `public`，格式化时删除它。保留顶层接口声明的 `public`。接口私有方法仍须显式写 `private`。
+- 所有 Java 接口禁止声明 `default` 方法，生产代码和测试代码都适用。空实现、转发重载和带业务逻辑的默认实现均按错误处理。需要保留的方法只声明签名，由实现类提供行为。仅用于转发参数的重载应核对调用点，优先让调用方直接传参。检查时报告位置，单纯格式化时不自动改动接口契约。
+- 接口中声明的公开方法（包括抽象方法和 `static` 方法）必须省略 `public`。检查时报告显式声明的 `public`，格式化时删除它。保留顶层接口声明的 `public`。接口私有方法仍须显式写 `private`。
 - MyBatis 和 MyBatis-Plus 的 Mapper 接口只允许声明直接对应 SQL 映射的抽象方法。禁止在接口中编写 `default`、`static`、`private` 或其他带方法体的方法，即使只是转调另一个 Mapper 方法。参数处理、调用封装、结果转换和业务逻辑放在调用方或 Service 层。检查时逐个核对 Mapper 方法，报告违规方法的文件、行号和迁移建议。
 - 检查器根据 `@Mapper`、MyBatis-Plus `BaseMapper`、包名和导入识别 Mapper 方法体，排除显式标注的 MapStruct 接口。使用自定义父接口或扫描配置时，人工核对实际归属和 SQL 映射。
 - 其他方法（包括实现类中的接口实现方法）必须显式声明 `public`、`protected` 或 `private`，按调用范围选择最小可用权限。检查生产代码和测试代码，覆盖静态、抽象、泛型和多行方法声明。构造函数按下方构造规则处理，注解元素不按普通方法检查。

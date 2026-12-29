@@ -59,10 +59,10 @@ SUGGESTIONS = TEST_SUGGESTIONS | {
     "nested-condition-call", "compound-comparison", "argument-conversion", "mixed-logic", "deep-nesting",
 }
 TEAM_RULES = {
-    "method-access", "constructor-access", "mapper-method-body",
+    "method-access", "constructor-access", "interface-default", "mapper-method-body",
     "sneaky-throws", "final-class", "public-class", "log-error-throwable", "negated-helper",
     "start-cleanup", "test-resource-path", "inverted-boolean", "resolve-name",
-    "complex-argument", "mixed-arguments", "complex-ternary", "boolean-flags", "empty-interface-default",
+    "complex-argument", "mixed-arguments", "complex-ternary", "boolean-flags",
 }
 IMPORT_RULES = {"unused-import", "import-order", "import-gap"}
 MESSAGE_RULES = {"message-initial", "error-log-format"}

@@ -10,12 +10,12 @@ from test_java_format_integration import git, init_repo, run_format, write_and_c
 
 MAIN = "src/main/java/Orders.java"
 TEST = "src/test/java/OrdersTest.java"
-RULES = {"method-access", "constructor-access", "mapper-method-body"}
+RULES = {"method-access", "constructor-access", "mapper-method-body", "interface-default"}
 
 
 def findings(source, path=MAIN, changed=range(1, 100)):
     return [key for key, _ in layout_findings({path: source}, {path: changed}, {})
-            if key in RULES | {"interface-modifier", "empty-interface-default"}]
+            if key in RULES | {"interface-modifier"}]
 
 
 class AccessTests(unittest.TestCase):
@@ -29,9 +29,31 @@ class AccessTests(unittest.TestCase):
 }
 @interface Label { String value(); }
 """
-        self.assertCountEqual(findings(source), ["method-access"] * 3 + ["interface-modifier"])
+        self.assertCountEqual(findings(source), ["method-access"] * 3 + ["interface-modifier", "interface-default"])
         self.assertEqual(findings(source, changed={5}), [])
         self.assertEqual(findings(source, TEST, {2}), ["method-access"])
+
+    def test_default_methods_in_interfaces(self):
+        source = """public interface ApprovalControlService {
+    default DmTicketResultVO createSqlTicket(String puid, String uid, DmAddTicketFO fo) {
+        return createSqlTicket(puid, uid, fo, null);
+    }
+    DmTicketResultVO createSqlTicket(String puid, String uid, DmAddTicketFO fo, RollbackTicketFileMO rollbackFile);
+    interface Nested {
+        default <T> T identity(T value) { return value; }
+        default void empty() {}
+        default void skip() { return; }
+        static int value(int n) { return switch (n) { default -> n; }; }
+        private String text() { return "default void notAMethod() {}"; }
+    }
+    @interface Label { String value() default "default"; }
+}
+"""
+        for path in (MAIN, TEST, "ApprovalControlService.java"):
+            with self.subTest(path=path):
+                self.assertEqual(findings(source, path), ["interface-default"] * 4)
+                self.assertEqual(findings(source, path, {3}), ["interface-default"])
+                self.assertFalse(findings(source, path, {5, 10, 11, 13}))
 
     def test_constructor_access(self):
         source = """public class Orders {
@@ -88,7 +110,7 @@ class Empty {}
                        "package demo.mapper; @org.mapstruct.Mapper interface OrderMapper ",
                        "import demo.other.Mapper; @Mapper interface OrderMapper ",
                        "import org.mapstruct.Mapper; @Mapper interface OrderMapper "):
-            self.assertEqual(findings(header + body), ["empty-interface-default"])
+            self.assertEqual(findings(header + body), ["interface-default"] * 2)
 
     def test_git_modes(self):
         self.assertTrue(RULES <= TEAM_RULES)

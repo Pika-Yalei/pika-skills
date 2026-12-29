@@ -265,30 +265,19 @@ public class DesignAndBoundaryRules {
         }
 
         BlockTree body = method.getBody();
-        if (body == null) {
-            return;
+        if (owner != null && owner.getKind() == Tree.Kind.INTERFACE) {
+            if (body != null && ctx.isMyBatisMapper(owner)) {
+                ctx.reportSingle("mapper-method-body", method, "Keep MyBatis mapper method '" + method.getName()
+                    + "' abstract. Move its implementation to the caller or service.");
+            } else if (method.getModifiers().getFlags().contains(Modifier.DEFAULT)) {
+                ctx.reportSingle("interface-default", method, "Default interface method '" + method.getName()
+                    + "' is not allowed. Move the implementation to a class or update callers to invoke the target directly.");
+            }
         }
 
-        boolean defaultMethod = method.getModifiers().getFlags().contains(Modifier.DEFAULT);
-        boolean inInterface = owner != null && owner.getKind() == Tree.Kind.INTERFACE;
-        if (inInterface && ctx.isMyBatisMapper(owner)) {
-            ctx.reportSingle("mapper-method-body", method, "Keep MyBatis mapper method '" + method.getName()
-                + "' abstract. Move its implementation to the caller or service.");
-        } else if (defaultMethod && inInterface && emptyBody(body)) {
-            ctx.reportSingle("empty-interface-default", method, "Empty default method '" + method.getName()
-                + "'. Declare it without a body and implement it explicitly in each implementing class, or supply a shared implementation.");
+        if (body != null && ctx.isPay()) {
+            checkPayMethodComplexity(ctx, method, body);
         }
-
-        if (!ctx.isPay()) {
-            return;
-        }
-
-        checkPayMethodComplexity(ctx, method, body);
-    }
-
-    private static boolean emptyBody(BlockTree body) {
-        return body.getStatements().stream().allMatch(statement -> statement.getKind() == Tree.Kind.EMPTY_STATEMENT
-            || (statement instanceof ReturnTree ret && ret.getExpression() == null));
     }
 
     public static void checkMapperParameters(LayoutContext ctx, ClassTree owner, MethodTree method) {

@@ -179,7 +179,7 @@ abstract class BaseMapper { abstract int size(); }
         self.assertEqual(rules.count("abstract-contract"), 2)
         self.assertEqual(rules.count("mapper-param"), 2)
         self.assertIn("mapper-method-body", rules)
-        self.assertNotIn("empty-interface-default", rules)
+        self.assertNotIn("interface-default", rules)
         self.assertNotIn("abstract-contract", scan(source, changed={3, 6}))
         self.assertEqual(scan(source, changed={7, 8}).count("abstract-contract"), 2)
 
